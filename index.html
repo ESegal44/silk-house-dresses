@@ -256,7 +256,7 @@
   <section id="view-archive" class="view"></section>
   <section id="view-detail" class="view"></section>
   <footer class="appfoot">
-    <span style="flex:1;min-width:140px"><span id="storeStatus">Checking storage…</span> Export now and again as a safeguard. <span style="opacity:.6;white-space:nowrap">· version 2026-11-25-36</span></span>
+    <span style="flex:1;min-width:140px"><span id="storeStatus">Checking storage…</span> Export now and again as a safeguard. <span style="opacity:.6;white-space:nowrap">· version 2026-11-26-37</span></span>
     <button id="btnExport">Export backup</button>
     <button id="btnImport">Import backup</button>
   </footer>
@@ -420,6 +420,17 @@ function initials(n){ const p=(n||'').trim().split(/\s+/); if(!p[0]) return '?';
 function avatarColor(id){ const pal=['#5f7d5a','#b1853a','#7a6391','#9a6a4a','#4f7080','#a8567a','#6b7a4f','#8a5a5a']; let h=0; for(const c of (id||'')) h=(h*31+c.charCodeAt(0))>>>0; return pal[h%pal.length]; }
 function escapeHTML(s){ return (s==null?'':String(s)).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 const escapeAttr=escapeHTML;
+/* open the file chooser. The input is kept on the page until a choice is made:
+   some browsers (notably Safari on iPad/iPhone) drop the choice from a detached input. */
+function pickFiles(opts,cb){
+  const i=document.createElement('input'); i.type='file';
+  if(opts.accept) i.accept=opts.accept; if(opts.multiple) i.multiple=true; if(opts.dir) i.setAttribute('webkitdirectory','');
+  i.style.cssText='position:fixed;left:-9999px;top:0;opacity:0';
+  document.body.appendChild(i);
+  i.addEventListener('change',()=>{ const fs=[...(i.files||[])]; i.remove(); if(fs.length) cb(fs); });
+  i.addEventListener('cancel',()=>i.remove());
+  i.click();
+}
 let toastTimer;
 function toast(m){ const t=$('#toast'); t.textContent=m; t.classList.add('show'); clearTimeout(toastTimer); toastTimer=setTimeout(()=>t.classList.remove('show'),2200); }
 function copyText(txt){
@@ -632,7 +643,7 @@ async function mountImages(el,key,opts){
     const cap=el.querySelector('#imgCap'); if(cap) cap.onclick=()=>textModal('Caption',list[cur].caption||'','e.g. Front, label detail, hem repair…',async v=>{ list[cur].caption=v; await persist(); draw(); });
     const fi=el.querySelector('#imgFirst'); if(fi) fi.onclick=async()=>{ const [p]=list.splice(cur,1); list.unshift(p); cur=0; await persist(); draw(); };
     const del=el.querySelector('#imgDel'); if(del) del.onclick=()=>confirmModal('Remove this photo?','It will be removed from this record.','Remove',async()=>{ list.splice(cur,1); await persist(); draw(); toast('Photo removed'); });
-    el.querySelector('#imgAdd').onclick=()=>{ const inp=document.createElement('input'); inp.type='file'; inp.accept='image/*'; inp.multiple=true; inp.onchange=()=>addFiles([...inp.files]); inp.click(); };
+    el.querySelector('#imgAdd').onclick=()=>pickFiles({accept:'image/*',multiple:true},fs=>addFiles(fs));
     const dz=el.querySelector('#dz');
     ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{ e.preventDefault(); dz.classList.add('over'); }));
     dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
@@ -936,7 +947,7 @@ function openListImport(){
     <div class="dropzone" id="listDz">Drop a .csv file here, or <button class="btn ghost sm" id="listPick" type="button">choose a file</button></div>`,
   [{label:'Cancel',cls:'ghost',act:closeModal}]);
   const read=f=>{ const rd=new FileReader(); rd.onload=e=>reviewListImport(String(e.target.result)); rd.onerror=()=>toast('Could not read that file'); rd.readAsText(f); };
-  $('#listPick').onclick=()=>{ const i=document.createElement('input'); i.type='file'; i.accept='.csv,text/csv,text/plain,.tsv'; i.onchange=()=>{ if(i.files[0]) read(i.files[0]); }; i.click(); };
+  $('#listPick').onclick=()=>pickFiles({accept:'.csv,text/csv,text/plain,.tsv'},fs=>read(fs[0]));
   const dz=$('#listDz');
   ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{ e.preventDefault(); dz.classList.add('over'); }));
   dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
@@ -1077,8 +1088,8 @@ function openPhotoMatch(){
     <div class="dropzone" id="pmDz">Drop photos here, or <button class="btn ghost sm" id="pmFiles" type="button">choose photos</button> <button class="btn ghost sm" id="pmFolder" type="button">choose a folder</button></div>`,
   [{label:'Cancel',cls:'ghost',act:closeModal}]);
   const go=files=>{ files=[...files].filter(f=>f.type.startsWith('image/')||/\.(jpe?g|png|webp|gif)$/i.test(f.name)); if(!files.length){ toast('No photos found'); return; } reviewPhotoMatch(files); };
-  $('#pmFiles').onclick=()=>{ const i=document.createElement('input'); i.type='file'; i.accept='image/*'; i.multiple=true; i.onchange=()=>go(i.files); i.click(); };
-  $('#pmFolder').onclick=()=>{ const i=document.createElement('input'); i.type='file'; i.multiple=true; i.setAttribute('webkitdirectory',''); i.onchange=()=>go(i.files); i.click(); };
+  $('#pmFiles').onclick=()=>pickFiles({accept:'image/*',multiple:true},go);
+  $('#pmFolder').onclick=()=>pickFiles({multiple:true,dir:true},go);
   const dz=$('#pmDz');
   ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{ e.preventDefault(); dz.classList.add('over'); }));
   dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
@@ -1506,7 +1517,7 @@ function openManImport(){
     <div class="dropzone" id="manDz">Drop a .csv file here, or <button class="btn ghost sm" id="manPick" type="button">choose a file</button></div>`,
   [{label:'Cancel',cls:'ghost',act:closeModal}]);
   const read=f=>{ const rd=new FileReader(); rd.onload=e=>reviewManImport(String(e.target.result)); rd.readAsText(f); };
-  $('#manPick').onclick=()=>{ const i=document.createElement('input'); i.type='file'; i.accept='.csv,text/csv,text/plain'; i.onchange=()=>{ if(i.files[0]) read(i.files[0]); }; i.click(); };
+  $('#manPick').onclick=()=>pickFiles({accept:'.csv,text/csv,text/plain'},fs=>read(fs[0]));
   const dz=$('#manDz');
   ['dragenter','dragover'].forEach(ev=>dz.addEventListener(ev,e=>{ e.preventDefault(); dz.classList.add('over'); }));
   dz.addEventListener('dragleave',()=>dz.classList.remove('over'));
@@ -1822,13 +1833,16 @@ function importData(){
     <div class="field"><button class="btn ghost" id="impFile" type="button">Choose a backup file</button></div>
     <div class="field"><label>or paste backup text</label><textarea id="impText" style="min-height:90px"></textarea></div>`,
   [{label:'Cancel',cls:'ghost',act:closeModal},{label:'Continue',cls:'brass',act:()=>{ const t=$('#impText').value.trim(); if(!t){ toast('Paste backup text or choose a file'); return; } parseBackup(t); }}]);
-  $('#impFile').onclick=()=>{ const i=document.createElement('input'); i.type='file'; i.accept='.json,application/json,text/plain'; i.onchange=()=>{ const f=i.files[0]; if(!f) return; const r=new FileReader(); r.onload=e=>parseBackup(String(e.target.result)); r.readAsText(f); }; i.click(); };
+  $('#impFile').onclick=()=>pickFiles({},fs=>{ const f=fs[0]; toast('Reading '+f.name+'…');
+    const r=new FileReader(); r.onload=e=>parseBackup(String(e.target.result)); r.onerror=()=>toast('Could not read that file — if it’s in iCloud, download it first and try again'); r.readAsText(f); });
 }
 function parseBackup(t){
-  let d; try{ d=JSON.parse(t); }catch(e){ toast('That isn’t a valid backup file'); return; }
+  let d; try{ d=JSON.parse(String(t).replace(/^\uFEFF/,'').trim()); }catch(e){ toast('That isn’t a valid backup file'); return; }
   if(!d||d.app!=='silk-house-dresses'||!Array.isArray(d.dresses)||!Array.isArray(d.exhibitions)){ toast('That isn’t a Silk House Dresses backup'); return; }
-  modal('Restore from backup',`<p class="muted">This replaces everything in the tool with the backup: <b>${d.dresses.length} dress${d.dresses.length===1?'':'es'}</b> and <b>${d.exhibitions.length} exhibition${d.exhibitions.length===1?'':'s'}</b>. Your current data will be overwritten.</p>`,
+  modal('Restore from backup',`<p class="muted">This replaces everything in the tool with the backup: <b>${d.dresses.length} dress${d.dresses.length===1?'':'es'}</b> and <b>${d.exhibitions.length} exhibition${d.exhibitions.length===1?'':'s'}</b>. Your current data will be overwritten.</p>${Object.keys(d.photos||{}).length?`<p class="hint" style="margin:0">Includes photos for ${plural(Object.keys(d.photos).length,'dress','dresses')}, so restoring may take a little while.</p>`:''}`,
   [{label:'Cancel',cls:'ghost',act:closeModal},{label:'Replace with backup',cls:'brass',act:async()=>{
+    const btns=[...document.querySelectorAll('#modalFooter button')]; if(btns.some(b=>b.disabled)) return;
+    btns.forEach(b=>b.disabled=true); btns[btns.length-1].textContent='Restoring… please wait';
     for(const x of dresses) await sDel(dressImgKey(x.id)); for(const x of exhibitions) await sDel(exhImgKey(x.id));
     Object.keys(imgCache).forEach(k=>delete imgCache[k]);
     dresses=d.dresses; exhibitions=d.exhibitions; mannequins=Array.isArray(d.mannequins)?d.mannequins:[]; if(Array.isArray(d.spaces)&&d.spaces.length){ spaces=d.spaces; await saveSpaces(); } await saveDresses(); await saveExh(); await saveMan();
